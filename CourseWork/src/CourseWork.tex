@@ -1,0 +1,1963 @@
+\documentclass[a4paper,14pt]{extarticle}
+
+% ----------------- Шрифты и кодировка -----------------
+\usepackage{fontspec}               % Поддержка UTF-8 и шрифтов
+\setmainfont{Liberation Serif}       % Основной шрифт (можно сменить)
+\setmonofont{Liberation Mono}
+\usepackage{polyglossia}           % Современный babel
+\setdefaultlanguage{russian}
+
+% ----------------- Графика и цвета -----------------
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{
+    unicode=true,
+    colorlinks=true,
+    linkcolor=blue,
+    pdftitle={Курсовая работа по дисциплине "Базы данных и программирование"}
+}
+
+% ----------------- Форматирование -----------------
+\usepackage{setspace}
+\usepackage{indentfirst}
+\usepackage{textcomp}
+\usepackage{ifthen}
+\usepackage{calc}
+
+\setlength{\voffset}{-.8in}
+\setlength{\hoffset}{-.75in}
+\addtolength{\textheight}{1.6in}
+\addtolength{\textwidth}{1.5in}
+
+\onehalfspacing
+
+
+\usepackage{minted}
+
+\setminted{
+    fontsize=\small,
+    linenos,
+    breaklines,
+    tabsize=2
+}
+
+% ----------------- Настройки документа -----------------
+% Поменяйте фамилию, имя и отчество
+\newcommand{\FIO}{Фриев Давид Сергеевич}
+
+% Название программного продукта
+\newcommand{\SOFTWARE}{t01_library}
+
+% Номер группы
+\newcommand{\GROUP}{ИТПМ-124}
+
+\begin{document}
+
+\input{titulCP}
+\newpage
+
+\tableofcontents
+\newpage
+
+\section{Техническое задание}
+
+\subsection{Назначение разработки}
+
+Целью курсовой работы является разработка реляционной базы данных для автоматизации работы библиотеки.
+База данных предназначена для хранения информации о книгах, авторах, издательствах и читателях, а также
+для реализации процессов выдачи, возврата и бронирования книг.
+
+Разработка выполнена с использованием СУБД PostgreSQL.
+
+\subsection{Функциональные требования}
+
+Разрабатываемая база данных должна обеспечивать:
+\begin{itemize}
+	\item учет авторов и издательств;
+	\item хранение библиографической информации о книгах;
+	\item учет экземпляров книг и их состояния;
+	\item регистрацию читателей;
+	\item выдачу и возврат книг;
+	\item бронирование книг;
+	\item контроль просроченных выдач;
+	\item формирование представлений для анализа данных;
+	\item журналирование изменений данных.
+\end{itemize}
+
+\subsection{Входные и выходные данные}
+
+Входными данными являются сведения об авторах, книгах, читателях и операции с экземплярами книг.
+Выходными данными являются результаты запросов, представлений и отчетов о состоянии фонда библиотеки.
+
+% =====================================================
+\section{Руководство пользователя}
+
+\subsection{Среда работы}
+
+Работа с базой данных осуществляется через SQL-запросы в среде разработки,
+поддерживающей PostgreSQL (pgAdmin, DBeaver, DataGrip).
+
+\subsection{Пример работы}
+
+
+Пример получения списка всех авторов:
+
+\begin{minted}{sql}
+SELECT * FROM get_all_authors();
+\end{minted}
+
+Результат выполнения запроса отображается в виде таблицы в среде разработки.
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/get_all_authors_demo.png}
+	\caption{Результат выполнения запроса получения списка авторов}
+\end{figure}
+
+\subsection{Обработка ошибок}
+
+Для обеспечения целостности данных используются:
+\begin{itemize}
+	\item ограничения CHECK;
+	\item первичные и внешние ключи;
+	\item пользовательские типы ENUM;
+	\item проверки в хранимых процедурах.
+\end{itemize}
+
+% =====================================================
+\section{Структура базы данных}
+
+\subsection{Описание таблиц}
+
+База данных включает следующие основные таблицы:
+\begin{itemize}
+	\item \texttt{author};
+	\item \texttt{publishing\_house};
+	\item \texttt{book};
+	\item \texttt{reader};
+	\item \texttt{book\_instance};
+	\item \texttt{issuance};
+	\item \texttt{booking}.
+\end{itemize}
+
+Связи между таблицами реализованы с помощью внешних ключей.
+
+\subsection{Логическая модель}
+
+Каждая книга связана с автором и издательством.
+Выдача книг реализована как связь между читателем и экземпляром книги.
+
+\subsection{ER-диаграмма базы данных}
+
+На рисунке приведена схема связей между таблицами базы данных \texttt{t01\_library}.
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.95\textwidth]{images/er_diagram_library.png}
+	\caption{ER-диаграмма базы данных \texttt{t01\_library}}
+\end{figure}
+
+Схема отражает следующие ключевые моменты:
+\begin{itemize}
+	\item Каждая книга (\texttt{book}) связана с автором (\texttt{author}) и издательством (\texttt{publishing\_house}) через внешние ключи.
+	\item Экземпляры книг (\texttt{book\_instance}) привязаны к конкретной книге.
+	\item Выдачи (\texttt{issuance}) связывают читателя (\texttt{reader}) с экземпляром книги.
+	\item Бронирование (\texttt{booking}) также связано с читателем и книгой.
+\end{itemize}
+
+% =====================================================
+
+\section{Основные алгоритмы}
+
+\subsection{Алгоритм выдачи книги}
+
+Алгоритм выдачи книги включает следующие шаги:
+\begin{enumerate}
+	\item проверка наличия просроченных выдач у читателя;
+	\item проверка доступности выбранного экземпляра книги;
+	\item проверка бронирования экземпляра другим читателем;
+	\item регистрация выдачи в таблице \texttt{issuance} с указанием даты выдачи и предполагаемой даты возврата;
+	\item изменение статуса экземпляра книги в таблице \texttt{book\_instance} на «выдана».
+\end{enumerate}
+
+\subsection{Алгоритм возврата книги}
+
+Алгоритм возврата книги:
+\begin{enumerate}
+	\item поиск активной записи о выдаче в таблице \texttt{issuance} по читателю и экземпляру книги;
+	\item установка фактической даты возврата;
+	\item обновление статуса экземпляра книги в таблице \texttt{book\_instance} на «в наличии»;
+	\item при необходимости обновление логов.
+\end{enumerate}
+
+\subsection{Алгоритм бронирования книги}
+
+Алгоритм бронирования книги для читателя:
+\begin{enumerate}
+	\item проверка существующих бронирований данного экземпляра книги;
+	\item проверка доступности экземпляра для бронирования;
+	\item регистрация бронирования в таблице \texttt{booking} с указанием минимального состояния книги и даты бронирования;
+	\item установка срока бронирования на 3 календарных дня, включая день бронирования.
+\end{enumerate}
+
+\subsection{Алгоритм отмены бронирования книги}
+
+Алгоритм отмены бронирования:
+\begin{enumerate}
+	\item поиск активного бронирования в таблице \texttt{booking} по читателю и книге;
+	\item удаление записи о бронировании;
+	\item при необходимости обновление логов.
+\end{enumerate}
+
+\subsection{Алгоритм добавления/редактирования/удаления сущностей (CRUD)}
+
+Для каждой сущности (Автор, Издательство, Книга, Читатель, Экземпляр книги) реализованы алгоритмы CRUD:
+
+\begin{enumerate}
+	\item \textbf{Создание}: проверка корректности входных данных, вставка новой записи в таблицу, генерация идентификатора (PK), запись лога.
+	\item \textbf{Чтение}: получение данных из таблицы с возможностью фильтрации по ключевым полям.
+	\item \textbf{Обновление}: поиск записи по ключу, обновление полей, проверка успешности операции, запись лога.
+	\item \textbf{Удаление}: поиск записи по ключу, удаление записи, проверка успешности операции, запись лога.
+\end{enumerate}
+
+\subsection{Алгоритм работы с представлениями (Views)}
+
+\begin{enumerate}
+	\item \textbf{issued\_books\_view}: формирование таблицы всех выданных экземпляров книг с указанием ФИО читателя, автора книги, названия книги, состояния экземпляра и даты выдачи;
+	\item \textbf{overdue\_books\_view}: формирование таблицы просроченных выдач с вычислением времени просрочки;
+	\item \textbf{available\_books\_view}: формирование таблицы всех не выданных и не забронированных экземпляров книг, сгруппированных по книге и состоянию экземпляра, с указанием количества экземпляров;
+	\item \textbf{unreturned\_over\_1\_year\_view}: формирование таблицы экземпляров книг, не возвращённых более года.
+\end{enumerate}
+
+\subsection{Алгоритм логирования изменений (Triggers)}
+
+Алгоритм автоматического заполнения таблицы \texttt{logs} при выполнении операций DML:
+\begin{enumerate}
+	\item перехват событий INSERT, UPDATE, DELETE через триггеры на всех таблицах;
+	\item формирование записи лога с указанием даты и времени, контекста (название таблицы) и содержимого изменений;
+	\item добавление записи в таблицу \texttt{logs}.
+\end{enumerate}
+
+\subsection{Алгоритм получения местоположения книги}
+
+Алгоритм получения информации о местоположении экземпляров заданной книги:
+\begin{enumerate}
+	\item выборка всех экземпляров книги по идентификатору книги;
+	\item сортировка по состоянию экземпляра (от лучшего к худшему);
+	\item вывод информации о номере комнаты, полки и ячейки для каждого экземпляра.
+\end{enumerate}
+
+
+% =====================================================
+\section{Список использованных источников}
+
+\begin{enumerate}
+	\item PostgreSQL Official Documentation.
+\end{enumerate}
+
+% =====================================================
+\section{Приложение}
+
+\subsection{Скрипт создания базы данных}
+
+\begin{minted}{sql}
+
+
+CREATE DATABASE t01_library; -- switch to it as well
+
+CREATE TYPE book_state AS ENUM ('отличное', 'хорошее', 'удовлетворительное', 'ветхое', 'утеряна');
+CREATE TYPE book_status AS ENUM ('в наличии', 'выдана', 'забронирована');
+
+CREATE TABLE IF NOT EXISTS public.author (
+    id SERIAL PRIMARY KEY,
+    last_name VARCHAR NOT NULL,
+    first_name VARCHAR NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.publishing_house (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR NOT NULL,
+    city VARCHAR NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.book (
+    id SERIAL PRIMARY KEY,
+    title VARCHAR NOT NULL,
+    author_id INTEGER NOT NULL,
+    publishing_house_id INTEGER NOT NULL,
+    edition VARCHAR,
+    publication_year INTEGER NOT NULL CHECK (
+        publication_year > 0
+        AND publication_year <= EXTRACT(YEAR FROM current_date)
+    ),
+    circulation INTEGER CHECK (circulation > 0),
+    FOREIGN KEY (author_id) REFERENCES public.author (id),
+    FOREIGN KEY (publishing_house_id) REFERENCES public.publishing_house (id)
+);
+
+CREATE TABLE IF NOT EXISTS public.reader (
+    ticket_number VARCHAR PRIMARY KEY,
+    last_name VARCHAR NOT NULL,
+    first_name VARCHAR NOT NULL,
+    birth_date DATE NOT NULL CHECK (birth_date <= current_date),
+    gender CHAR(1) NOT NULL CHECK (gender IN ('M', 'F')),
+    registration_date DATE NOT NULL DEFAULT current_date CHECK (registration_date <= current_date)
+);
+
+CREATE TABLE IF NOT EXISTS public.book_instance (
+    inventory_number VARCHAR PRIMARY KEY,
+    book_id INTEGER NOT NULL,
+    state book_state NOT NULL,
+    status book_status NOT NULL DEFAULT 'в наличии',
+    room_number INTEGER,
+    shelf_number INTEGER,
+    cell_number INTEGER,
+    FOREIGN KEY (book_id) REFERENCES public.book (id)
+);
+
+CREATE TABLE IF NOT EXISTS public.issuance (
+    ticket_number VARCHAR NOT NULL,
+    inventory_number VARCHAR NOT NULL,
+    issue_datetime TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP CHECK (issue_datetime <= CURRENT_TIMESTAMP),
+    expected_return_date DATE NOT NULL CHECK (expected_return_date >= issue_datetime),
+    actual_return_date DATE DEFAULT NULL CHECK (actual_return_date IS NULL OR actual_return_date >= issue_datetime),
+    PRIMARY KEY (ticket_number, inventory_number),
+    FOREIGN KEY (ticket_number) REFERENCES public.reader (ticket_number),
+    FOREIGN KEY (inventory_number) REFERENCES public.book_instance (inventory_number)
+);
+
+CREATE TABLE IF NOT EXISTS public.booking (
+    booking_id SERIAL PRIMARY KEY,
+    ticket_number VARCHAR NOT NULL,
+    book_id INTEGER NOT NULL,
+    min_condition book_state NOT NULL,
+    booking_datetime TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (ticket_number) REFERENCES public.reader (ticket_number),
+    FOREIGN KEY (book_id) REFERENCES public.book (id)
+);
+\end{minted}
+
+
+
+\section{Демонстрация работы}
+
+В данном разделе приведена демонстрация работы всех реализованных функций, процедур и представлений для управления данными библиотеки. Для каждой сущности (Автор, Издательство, Книга, Читатель, Экземпляр книги) представлены: реализация функции или процедуры, пример вызова и результат выполнения в виде скриншотов.
+
+Реализованы сценарии CRUD (создание, чтение, обновление, удаление) для всех ключевых сущностей базы данных \texttt{t01\_library}. Кроме того, реализованы дополнительные сценарии:
+выдачи и возврата книг, бронирования и отмены бронирования, а также представления для получения информации о выданных, просроченных и доступных экземплярах книг.
+
+Для демонстрации работы используются следующие исходные данные:
+
+\subsection*{Инициализация демонстрационных данных}
+
+\begin{minted}{sql}
+-- Авторы
+INSERT INTO public.author (last_name, first_name) VALUES
+    ('Толстой', 'Лев'),
+    ('Пушкин', 'Александр'),
+    ('Достоевский', 'Фёдор'),
+    ('Булгаков', 'Михаил'),
+    ('Гоголь', 'Николай');
+
+-- Издательства
+INSERT INTO public.publishing_house (name, city) VALUES
+    ('Азбука', 'Москва'),
+    ('Эксмо', 'Санкт-Петербург'),
+    ('Просвещение', 'Москва');
+
+-- Книги
+INSERT INTO public.book (title, author_id, publishing_house_id, edition, publication_year, circulation) VALUES
+    ('Война и мир', 1, 1, 'Первое', 1869, 1000),
+    ('Преступление и наказание', 3, 2, 'Второе', 1866, 800),
+    ('Мастер и Маргарита', 4, 2, 'Первое', 1967, 500),
+    ('Евгений Онегин', 2, 3, 'Третье', 1833, 1200),
+    ('Мёртвые души', 5, 1, 'Второе', 1842, 600);
+
+-- Читатели
+INSERT INTO public.reader (ticket_number, last_name, first_name, birth_date, gender, registration_date) VALUES
+    ('R001', 'Иванов', 'Иван', '1990-05-12', 'M', '2023-01-01'),
+    ('R002', 'Петров', 'Пётр', '1985-08-20', 'M', '2023-02-15'),
+    ('R003', 'Сидорова', 'Анна', '2000-12-30', 'F', '2023-03-10');
+
+-- Экземпляры книг
+INSERT INTO public.book_instance (inventory_number, book_id, state, status, room_number, shelf_number, cell_number) VALUES
+    ('BI001', 1, 'отличное', 'в наличии', 101, 1, 1),
+    ('BI002', 1, 'хорошее', 'в наличии', 101, 1, 2),
+    ('BI003', 2, 'удовлетворительное', 'в наличии', 102, 2, 1),
+    ('BI004', 3, 'хорошее', 'в наличии', 103, 1, 1),
+    ('BI005', 4, 'отличное', 'в наличии', 104, 2, 2),
+    ('BI006', 5, 'ветхое', 'в наличии', 105, 3, 1);
+
+-- Бронирования
+INSERT INTO public.booking (ticket_number, book_id, min_condition, booking_datetime) VALUES
+    ('R002', 1, 'удовлетворительное', current_timestamp - interval '1 day');
+
+-- Выдачи
+INSERT INTO public.issuance (ticket_number, inventory_number, issue_datetime, expected_return_date) VALUES
+    ('R001', 'BI003', current_date - interval '10 day', current_date - interval '2 day'),
+    ('R003', 'BI004', current_date - interval '5 day', current_date + interval '5 day'),
+    ('R002', 'BI001', current_date - interval '15 day', current_date - interval '5 day'), -- просрочено
+    ('R001', 'BI002', current_date - interval '400 day', current_date - interval '390 day'); -- более 1 года
+\end{minted}
+
+Эти данные будут использоваться во всех последующих демонстрациях для отображения работы CRUD-операций, выдачи, возврата, бронирования и представлений.
+\begin{itemize}
+	\item выдача и возврат экземпляров книг заданным читателям;
+	\item бронирование и отмена бронирования экземпляров книг;
+	\item контроль выдачи книг при наличии просрочек;
+	\item представления для отображения информации о выданных книгах, просроченных книгах и доступных экземплярах;
+	\item функционал для получения информации о местоположении книги с сортировкой по состоянию;
+	\item журналирование всех изменений данных с использованием таблицы \texttt{logs} и триггеров.
+\end{itemize}
+
+Далее в подразделах представлена подробная демонстрация работы по каждой сущности, с примерами вызовов функций и процедур, а также результатами их выполнения.
+
+
+\subsection{Работа с авторами}
+
+В этом подразделе показана демонстрация CRUD-операций для сущности «Автор».
+Для каждой операции представлены код функции или процедуры, пример вызова и результат в виде скриншота.
+
+\subsubsection{Создание автора (Create)}
+
+% --- код функции ---
+\begin{minted}{sql}
+CREATE OR REPLACE FUNCTION add_author(
+    p_last_name VARCHAR,
+    p_first_name VARCHAR
+)
+RETURNS INT
+AS $$
+DECLARE
+    new_id INT;
+BEGIN
+    INSERT INTO public.author (last_name, first_name)
+    VALUES (p_last_name, p_first_name)
+    RETURNING id INTO new_id;
+
+    RETURN new_id;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+% --- пример вызова ---
+\begin{minted}{sql}
+SELECT add_author('Чехов', 'Антон') AS new_author_id;
+\end{minted}
+
+% --- скриншот ---
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/add_author_demo.png}
+	\caption{Результат добавления нового автора}
+\end{figure}
+
+\subsubsection{Получение данных об авторах (Read)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE FUNCTION get_all_authors()
+RETURNS TABLE (
+    id INT,
+    last_name VARCHAR,
+    first_name VARCHAR
+)
+AS $$
+BEGIN
+    RETURN QUERY
+        SELECT a.id, a.last_name, a.first_name
+        FROM public.author a
+        ORDER BY a.last_name, a.first_name;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+SELECT * FROM get_all_authors();
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/get_all_authors_demo.png}
+	\caption{Результат получения списка всех авторов}
+\end{figure}
+
+\begin{minted}{sql}
+CREATE OR REPLACE FUNCTION get_author_by_id(p_id INT)
+RETURNS TABLE (
+    id INT,
+    last_name VARCHAR,
+    first_name VARCHAR
+)
+AS $$
+BEGIN
+    RETURN QUERY
+        SELECT a.id, a.last_name, a.first_name
+        FROM public.author a
+        WHERE a.id = p_id;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+SELECT * FROM get_author_by_id(1);
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/get_author_by_id_demo.png}
+	\caption{Результат получения автора по идентификатору}
+\end{figure}
+
+\subsubsection{Обновление данных автора (Update)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE PROCEDURE update_author(
+    p_id INT,
+    p_last_name VARCHAR,
+    p_first_name VARCHAR
+)
+AS $$
+BEGIN
+    UPDATE public.author
+    SET last_name = p_last_name,
+        first_name = p_first_name
+    WHERE id = p_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Author with id=% not found', p_id;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+CALL update_author(1, 'Толстой', 'Лев Николаевич');
+SELECT * FROM get_author_by_id(1);
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/update_author_demo.png}
+	\caption{Результат обновления данных автора}
+\end{figure}
+
+\subsubsection{Удаление автора (Delete)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE PROCEDURE delete_author(p_id INT)
+AS $$
+BEGIN
+    DELETE FROM public.author
+    WHERE id = p_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Author with id=% not found', p_id;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+CALL delete_author(6);
+SELECT * FROM get_all_authors();
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/delete_author_demo.png}
+	\caption{Результат удаления автора}
+\end{figure}
+
+\subsection{Работа с издательствами}
+
+В этом подразделе показана демонстрация CRUD-операций для сущности «Издательство».
+Для каждой операции представлены код функции или процедуры, пример вызова и результат в виде скриншота.
+
+\subsubsection{Создание издательства (Create)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE FUNCTION add_publishing_house(
+    p_name VARCHAR,
+    p_city VARCHAR
+)
+RETURNS INT
+AS $$
+DECLARE
+    new_id INT;
+BEGIN
+    INSERT INTO public.publishing_house (name, city)
+    VALUES (p_name, p_city)
+    RETURNING id INTO new_id;
+
+    RETURN new_id;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+SELECT add_publishing_house('АСТ', 'Москва') AS new_ph_id;
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/add_publishing_house_demo.png}
+	\caption{Результат добавления нового издательства}
+\end{figure}
+
+\subsubsection{Получение данных об издательствах (Read)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE FUNCTION get_all_publishing_houses()
+RETURNS TABLE (
+    id INT,
+    name VARCHAR,
+    city VARCHAR
+)
+AS $$
+BEGIN
+    RETURN QUERY
+        SELECT ph.id, ph.name, ph.city
+        FROM public.publishing_house ph
+        ORDER BY ph.name;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+SELECT * FROM get_all_publishing_houses();
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/get_all_publishing_houses_demo.png}
+	\caption{Результат получения списка всех издательств}
+\end{figure}
+
+\begin{minted}{sql}
+CREATE OR REPLACE FUNCTION get_publishing_house_by_id(p_id INT)
+RETURNS TABLE (
+    id INT,
+    name VARCHAR,
+    city VARCHAR
+)
+AS $$
+BEGIN
+    RETURN QUERY
+        SELECT ph.id, ph.name, ph.city
+        FROM public.publishing_house ph
+        WHERE ph.id = p_id;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+SELECT * FROM get_publishing_house_by_id(1);
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/get_publishing_house_by_id_demo.png}
+	\caption{Результат получения издательства по идентификатору}
+\end{figure}
+
+\subsubsection{Обновление данных издательства (Update)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE PROCEDURE update_publishing_house(
+    p_id INT,
+    p_name VARCHAR,
+    p_city VARCHAR
+)
+AS $$
+BEGIN
+    UPDATE public.publishing_house
+    SET name = p_name,
+        city = p_city
+    WHERE id = p_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Publishing house with id=% not found', p_id;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+CALL update_publishing_house(1, 'Азбука', 'Санкт-Петербург');
+SELECT * FROM get_publishing_house_by_id(1);
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/update_publishing_house_demo.png}
+	\caption{Результат обновления данных издательства}
+\end{figure}
+
+\subsubsection{Удаление издательства (Delete)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE PROCEDURE delete_publishing_house(p_id INT)
+AS $$
+BEGIN
+    DELETE FROM public.publishing_house
+    WHERE id = p_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Publishing house with id=% not found', p_id;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+CALL delete_publishing_house(4);
+SELECT * FROM get_all_publishing_houses();
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/delete_publishing_house_demo.png}
+	\caption{Результат удаления издательства}
+\end{figure}
+
+
+\subsection{Работа с книгами}
+
+В этом подразделе показана демонстрация CRUD-операций для сущности «Книга».
+Для каждой операции представлены код функции или процедуры, пример вызова и результат в виде скриншота.
+
+\subsubsection{Создание книги (Create)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE FUNCTION add_book(
+    p_title VARCHAR,
+    p_author_id INT,
+    p_publishing_house_id INT,
+    p_edition VARCHAR,
+    p_publication_year INT,
+    p_circulation INT
+)
+RETURNS INT
+AS $$
+DECLARE
+    new_id INT;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.author WHERE id = p_author_id) THEN
+        RAISE EXCEPTION 'Author with id=% not found', p_author_id;
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM public.publishing_house WHERE id = p_publishing_house_id) THEN
+        RAISE EXCEPTION 'Publishing house with id=% not found', p_publishing_house_id;
+    END IF;
+
+    INSERT INTO public.book (title, author_id, publishing_house_id, edition, publication_year, circulation)
+    VALUES (p_title, p_author_id, p_publishing_house_id, p_edition, p_publication_year, p_circulation)
+    RETURNING id INTO new_id;
+
+    RETURN new_id;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+SELECT add_book('Анна Каренина', 1, 1, 'Первое', 1877, 900) AS new_book_id;
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/add_book_demo.png}
+	\caption{Результат добавления новой книги}
+\end{figure}
+
+\subsubsection{Получение данных о книгах (Read)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE FUNCTION get_all_books()
+RETURNS TABLE (
+    id INT,
+    title VARCHAR,
+    author_id INT,
+    publishing_house_id INT,
+    edition VARCHAR,
+    publication_year INT,
+    circulation INT
+)
+AS $$
+BEGIN
+    RETURN QUERY
+        SELECT b.id, b.title, b.author_id, b.publishing_house_id, b.edition, b.publication_year, b.circulation
+        FROM public.book b
+        ORDER BY b.title;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+SELECT * FROM get_all_books();
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/get_all_books_demo.png}
+	\caption{Результат получения списка всех книг}
+\end{figure}
+
+\begin{minted}{sql}
+CREATE OR REPLACE FUNCTION get_book_by_id(p_id INT)
+RETURNS TABLE (
+    id INT,
+    title VARCHAR,
+    author_id INT,
+    publishing_house_id INT,
+    edition VARCHAR,
+    publication_year INT,
+    circulation INT
+)
+AS $$
+BEGIN
+    RETURN QUERY
+        SELECT b.id, b.title, b.author_id, b.publishing_house_id, b.edition, b.publication_year, b.circulation
+        FROM public.book b
+        WHERE b.id = p_id;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+SELECT * FROM get_book_by_id(1);
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/get_book_by_id_demo.png}
+	\caption{Результат получения книги по идентификатору}
+\end{figure}
+
+\subsubsection{Обновление данных книги (Update)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE PROCEDURE update_book(
+    p_id INT,
+    p_title VARCHAR,
+    p_author_id INT,
+    p_publishing_house_id INT,
+    p_edition VARCHAR,
+    p_publication_year INT,
+    p_circulation INT
+)
+AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.author WHERE id = p_author_id) THEN
+        RAISE EXCEPTION 'Author with id=% not found', p_author_id;
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM public.publishing_house WHERE id = p_publishing_house_id) THEN
+        RAISE EXCEPTION 'Publishing house with id=% not found', p_publishing_house_id;
+    END IF;
+
+    UPDATE public.book
+    SET title = p_title,
+        author_id = p_author_id,
+        publishing_house_id = p_publishing_house_id,
+        edition = p_edition,
+        publication_year = p_publication_year,
+        circulation = p_circulation
+    WHERE id = p_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Book with id=% not found', p_id;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+CALL update_book(1, 'Война и мир', 1, 1, 'Второе', 1870, 1200);
+SELECT * FROM get_book_by_id(1);
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/update_book_demo.png}
+	\caption{Результат обновления данных книги}
+\end{figure}
+
+\subsubsection{Удаление книги (Delete)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE PROCEDURE delete_book(p_id INT)
+AS $$
+BEGIN
+    DELETE FROM public.book
+    WHERE id = p_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Book with id=% not found', p_id;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+CALL delete_book(6);
+SELECT * FROM get_all_books();
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/delete_book_demo.png}
+	\caption{Результат удаления книги}
+\end{figure}
+
+\subsection{Работа с читателями}
+
+В этом подразделе показана демонстрация CRUD-операций для сущности «Читатель».
+Для каждой операции представлены код функции или процедуры, пример вызова и результат в виде скриншота.
+
+\subsubsection{Создание читателя (Create)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE FUNCTION add_reader(
+    p_ticket_number VARCHAR,
+    p_last_name VARCHAR,
+    p_first_name VARCHAR,
+    p_birth_date DATE,
+    p_gender CHAR(1),
+    p_registration_date DATE DEFAULT current_date
+)
+RETURNS VOID
+AS $$
+BEGIN
+    IF p_birth_date > current_date THEN
+        RAISE EXCEPTION 'Birth date cannot be in the future';
+    END IF;
+
+    IF p_registration_date > current_date THEN
+        RAISE EXCEPTION 'Registration date cannot be in the future';
+    END IF;
+
+    IF p_gender NOT IN ('M', 'F') THEN
+        RAISE EXCEPTION 'Gender must be M or F';
+    END IF;
+
+    INSERT INTO public.reader (ticket_number, last_name, first_name, birth_date, gender, registration_date)
+    VALUES (p_ticket_number, p_last_name, p_first_name, p_birth_date, p_gender, p_registration_date);
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+SELECT add_reader('R004', 'Новиков', 'Сергей', '1995-03-05', 'M');
+SELECT * FROM get_reader_by_ticket('R004');
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/add_reader_demo.png}
+	\caption{Результат добавления нового читателя}
+\end{figure}
+
+\subsubsection{Получение данных о читателях (Read)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE FUNCTION get_all_readers()
+RETURNS TABLE (
+    ticket_number VARCHAR,
+    last_name VARCHAR,
+    first_name VARCHAR,
+    birth_date DATE,
+    gender CHAR(1),
+    registration_date DATE
+)
+AS $$
+BEGIN
+    RETURN QUERY
+        SELECT r.ticket_number, r.last_name, r.first_name, r.birth_date, r.gender, r.registration_date
+        FROM public.reader r
+        ORDER BY r.last_name, r.first_name;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+SELECT * FROM get_all_readers();
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/get_all_readers_demo.png}
+	\caption{Результат получения списка всех читателей}
+\end{figure}
+
+\begin{minted}{sql}
+CREATE OR REPLACE FUNCTION get_reader_by_ticket(p_ticket_number VARCHAR)
+RETURNS TABLE (
+    ticket_number VARCHAR,
+    last_name VARCHAR,
+    first_name VARCHAR,
+    birth_date DATE,
+    gender CHAR(1),
+    registration_date DATE
+)
+AS $$
+BEGIN
+    RETURN QUERY
+        SELECT r.ticket_number, r.last_name, r.first_name, r.birth_date, r.gender, r.registration_date
+        FROM public.reader r
+        WHERE r.ticket_number = p_ticket_number;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+SELECT * FROM get_reader_by_ticket('R004');
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/get_reader_by_ticket_demo.png}
+	\caption{Результат получения читателя по номеру билета}
+\end{figure}
+
+\subsubsection{Обновление данных читателя (Update)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE PROCEDURE update_reader(
+    p_ticket_number VARCHAR,
+    p_last_name VARCHAR,
+    p_first_name VARCHAR,
+    p_birth_date DATE,
+    p_gender CHAR(1),
+    p_registration_date DATE
+)
+AS $$
+BEGIN
+    IF p_birth_date > current_date THEN
+        RAISE EXCEPTION 'Birth date cannot be in the future';
+    END IF;
+
+    IF p_registration_date > current_date THEN
+        RAISE EXCEPTION 'Registration date cannot be in the future';
+    END IF;
+
+    IF p_gender NOT IN ('M', 'F') THEN
+        RAISE EXCEPTION 'Gender must be M or F';
+    END IF;
+
+    UPDATE public.reader
+    SET last_name = p_last_name,
+        first_name = p_first_name,
+        birth_date = p_birth_date,
+        gender = p_gender,
+        registration_date = p_registration_date
+    WHERE ticket_number = p_ticket_number;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Reader with ticket_number=% not found', p_ticket_number;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+CALL update_reader('R001', 'Иванов', 'Иван Иванович', '1990-05-12', 'M', '2023-01-01');
+SELECT * FROM get_reader_by_ticket('R001');
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/update_reader_demo.png}
+	\caption{Результат обновления данных читателя}
+\end{figure}
+
+\subsubsection{Удаление читателя (Delete)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE PROCEDURE delete_reader(p_ticket_number VARCHAR)
+AS $$
+BEGIN
+    DELETE FROM public.reader
+    WHERE ticket_number = p_ticket_number;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Reader with ticket_number=% not found', p_ticket_number;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+CALL delete_reader('R004');
+SELECT * FROM get_all_readers();
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/delete_reader_demo.png}
+	\caption{Результат удаления читателя}
+\end{figure}
+
+\subsection{Работа с экземплярами книг}
+
+В этом подразделе показана демонстрация CRUD-операций для сущности «Экземпляр книги».
+Для каждой операции представлены код функции или процедуры, пример вызова и результат в виде скриншота.
+
+\subsubsection{Создание экземпляра книги (Create)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE PROCEDURE add_book_instance(
+    p_inventory_number VARCHAR,
+    p_book_id INT,
+    p_state book_state,
+    p_status book_status DEFAULT 'в наличии',
+    p_room_number INT DEFAULT NULL,
+    p_shelf_number INT DEFAULT NULL,
+    p_cell_number INT DEFAULT NULL
+)
+AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.book WHERE id = p_book_id) THEN
+        RAISE EXCEPTION 'Book with id=% not found', p_book_id;
+    END IF;
+
+    INSERT INTO public.book_instance (
+        inventory_number, book_id, state, status, room_number, shelf_number, cell_number
+    )
+    VALUES (
+        p_inventory_number, p_book_id, p_state, p_status, p_room_number, p_shelf_number, p_cell_number
+    );
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+CALL add_book_instance('BI007', 2, 'хорошее');
+SELECT * FROM get_book_instance_by_inventory('BI007');
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/add_book_instance_demo.png}
+	\caption{Результат добавления нового экземпляра книги}
+\end{figure}
+
+\subsubsection{Получение данных о экземплярах книги (Read)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE FUNCTION get_all_book_instances()
+RETURNS TABLE (
+    inventory_number VARCHAR,
+    book_id INT,
+    state book_state,
+    status book_status,
+    room_number INT,
+    shelf_number INT,
+    cell_number INT
+)
+AS $$
+BEGIN
+    RETURN QUERY
+        SELECT bi.inventory_number, bi.book_id, bi.state, bi.status, bi.room_number, bi.shelf_number, bi.cell_number
+        FROM public.book_instance bi
+        ORDER BY bi.book_id, bi.inventory_number;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+SELECT * FROM get_all_book_instances();
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/get_all_book_instances_demo.png}
+	\caption{Результат получения списка всех экземпляров книг}
+\end{figure}
+
+\begin{minted}{sql}
+CREATE OR REPLACE FUNCTION get_book_instance_by_inventory(p_inventory_number VARCHAR)
+RETURNS TABLE (
+    inventory_number VARCHAR,
+    book_id INT,
+    state book_state,
+    status book_status,
+    room_number INT,
+    shelf_number INT,
+    cell_number INT
+)
+AS $$
+BEGIN
+    RETURN QUERY
+        SELECT bi.inventory_number, bi.book_id, bi.state, bi.status, bi.room_number, bi.shelf_number, bi.cell_number
+        FROM public.book_instance bi
+        WHERE bi.inventory_number = p_inventory_number;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+SELECT * FROM get_book_instance_by_inventory('BI002');
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/get_book_instance_by_inventory_demo.png}
+	\caption{Результат получения экземпляра книги по инвентарному номеру}
+\end{figure}
+
+\subsubsection{Обновление данных экземпляра книги (Update)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE PROCEDURE update_book_instance(
+    p_inventory_number VARCHAR,
+    p_book_id INT,
+    p_state book_state,
+    p_status book_status,
+    p_room_number INT,
+    p_shelf_number INT,
+    p_cell_number INT
+)
+AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.book WHERE id = p_book_id) THEN
+        RAISE EXCEPTION 'Book with id=% not found', p_book_id;
+    END IF;
+
+    UPDATE public.book_instance
+    SET book_id = p_book_id,
+        state = p_state,
+        status = p_status,
+        room_number = p_room_number,
+        shelf_number = p_shelf_number,
+        cell_number = p_cell_number
+    WHERE inventory_number = p_inventory_number;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Book instance with inventory_number=% not found', p_inventory_number;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+CALL update_book_instance('BI002', 1, 'отличное', 'в наличии', 101, 1, 2);
+SELECT * FROM get_book_instance_by_inventory('BI002');
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/update_book_instance_demo.png}
+	\caption{Результат обновления данных экземпляра книги}
+\end{figure}
+
+\subsubsection{Удаление экземпляра книги (Delete)}
+
+\begin{minted}{sql}
+CREATE OR REPLACE PROCEDURE delete_book_instance(p_inventory_number VARCHAR)
+AS $$
+BEGIN
+    DELETE FROM public.book_instance
+    WHERE inventory_number = p_inventory_number;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Book instance with inventory_number=% not found', p_inventory_number;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\begin{minted}{sql}
+CALL delete_book_instance('BI007');
+SELECT * FROM get_all_book_instances();
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/delete_book_instance_demo.png}
+	\caption{Результат удаления экземпляра книги}
+\end{figure}
+
+\subsection{Сценарий выдачи книги}
+
+В этом подразделе показан алгоритм выдачи книги читателю.
+Процедура проверяет наличие читателя, доступность экземпляра книги, бронирование и регистрирует выдачу.
+
+\subsubsection{Реализация процедуры}
+
+\begin{minted}{sql}
+CREATE OR REPLACE PROCEDURE issue_book(
+    p_ticket_number VARCHAR,
+    p_inventory_number VARCHAR,
+    p_expected_return_date DATE
+)
+AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.reader WHERE ticket_number = p_ticket_number) THEN
+        RAISE EXCEPTION 'Reader with ticket_number=% not found', p_ticket_number;
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM public.book_instance WHERE inventory_number = p_inventory_number) THEN
+        RAISE EXCEPTION 'Book instance with inventory_number=% not found', p_inventory_number;
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.book_instance
+        WHERE inventory_number = p_inventory_number
+          AND status <> 'в наличии'
+    ) THEN
+        RAISE EXCEPTION 'Book instance with inventory_number=% is not available', p_inventory_number;
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.booking b
+        WHERE b.book_id = (SELECT book_id FROM public.book_instance WHERE inventory_number = p_inventory_number)
+          AND b.ticket_number <> p_ticket_number
+    ) THEN
+        RAISE EXCEPTION 'Book instance with inventory_number=% is reserved by another reader', p_inventory_number;
+    END IF;
+
+    INSERT INTO public.issuance (ticket_number, inventory_number, expected_return_date)
+    VALUES (p_ticket_number, p_inventory_number, p_expected_return_date);
+
+    UPDATE public.book_instance
+    SET status = 'выдана'
+    WHERE inventory_number = p_inventory_number;
+
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\subsubsection{Пример вызова процедуры}
+
+\begin{minted}{sql}
+CALL issue_book('R003', 'BI003', (current_date + interval '7 day')::DATE);
+SELECT * FROM issued_books_view;
+\end{minted}
+
+\subsubsection{Результат выполнения}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/issue_book_demo.png}
+	\caption{Результат выдачи книги и отображение в представлении \texttt{issued\_books\_view}}
+\end{figure}
+
+
+\subsection{Сценарий возврата книги}
+
+В этом подразделе показан алгоритм возврата книги читателем.
+Процедура проверяет наличие активной выдачи и обновляет дату возврата и статус экземпляра.
+
+\subsubsection{Реализация процедуры}
+
+\begin{minted}{sql}
+CREATE OR REPLACE PROCEDURE return_book(
+    p_ticket_number VARCHAR,
+    p_inventory_number VARCHAR,
+    p_actual_return_date DATE DEFAULT current_date
+)
+AS $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.issuance
+        WHERE ticket_number = p_ticket_number
+          AND inventory_number = p_inventory_number
+          AND actual_return_date IS NULL
+    ) THEN
+        RAISE EXCEPTION 'No active issuance found for ticket_number=% and inventory_number=%', p_ticket_number, p_inventory_number;
+    END IF;
+
+    UPDATE public.issuance
+    SET actual_return_date = p_actual_return_date
+    WHERE ticket_number = p_ticket_number
+      AND inventory_number = p_inventory_number
+      AND actual_return_date IS NULL;
+
+    UPDATE public.book_instance
+    SET status = 'в наличии'
+    WHERE inventory_number = p_inventory_number;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\subsubsection{Пример вызова процедуры}
+
+\begin{minted}{sql}
+CALL return_book('R002', 'BI001');
+SELECT * FROM issued_books_view;
+\end{minted}
+
+\subsubsection{Результат выполнения}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/return_book_demo.png}
+	\caption{Результат возврата книги и обновление в представлении \texttt{issued\_books\_view}}
+\end{figure}
+
+
+\subsection{Представления выданных и просроченных книг}
+
+В этом подразделе показаны представления для получения информации о выданных книгах и просроченных выдачах.
+
+\subsubsection{Представление всех выданных книг}
+
+\begin{minted}{sql}
+CREATE OR REPLACE VIEW issued_books_view AS
+SELECT
+    r.last_name || ' ' || r.first_name AS reader_full_name,
+    a.last_name || ' ' || a.first_name AS author_full_name,
+    b.title AS book_title,
+    bi.state AS book_state,
+    i.issue_datetime AS issue_date
+FROM public.issuance i
+JOIN public.reader r ON i.ticket_number = r.ticket_number
+JOIN public.book_instance bi ON i.inventory_number = bi.inventory_number
+JOIN public.book b ON bi.book_id = b.id
+JOIN public.author a ON b.author_id = a.id
+WHERE i.actual_return_date IS NULL;
+\end{minted}
+
+\begin{minted}{sql}
+SELECT * FROM issued_books_view;
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/issued_books_view_demo.png}
+	\caption{Результат работы представления \texttt{issued\_books\_view}}
+\end{figure}
+
+\subsubsection{Представление просроченных книг}
+
+\begin{minted}{sql}
+CREATE OR REPLACE VIEW overdue_books_view AS
+SELECT
+    r.last_name || ' ' || r.first_name AS reader_full_name,
+    a.last_name || ' ' || a.first_name AS author_full_name,
+    b.title AS book_title,
+    CURRENT_DATE - i.expected_return_date AS overdue_days
+FROM public.issuance i
+JOIN public.reader r ON i.ticket_number = r.ticket_number
+JOIN public.book_instance bi ON i.inventory_number = bi.inventory_number
+JOIN public.book b ON bi.book_id = b.id
+JOIN public.author a ON b.author_id = a.id
+WHERE i.actual_return_date IS NULL
+  AND i.expected_return_date < CURRENT_DATE;
+\end{minted}
+
+\begin{minted}{sql}
+SELECT * FROM overdue_books_view;
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/overdue_books_view_demo.png}
+	\caption{Результат работы представления \texttt{overdue\_books\_view}}
+\end{figure}
+
+
+\subsection{Сценарий выдачи книги с проверкой просрочек}
+
+В этом подразделе показан алгоритм выдачи книги с дополнительной проверкой: если у читателя есть просроченные книги, выдача блокируется.
+
+\subsubsection{Реализация процедуры}
+
+\begin{minted}{sql}
+CREATE OR REPLACE PROCEDURE issue_book(
+    p_ticket_number VARCHAR,
+    p_inventory_number VARCHAR,
+    p_expected_return_date DATE
+)
+AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.reader WHERE ticket_number = p_ticket_number) THEN
+        RAISE EXCEPTION 'Reader with ticket_number=% not found', p_ticket_number;
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM public.book_instance WHERE inventory_number = p_inventory_number) THEN
+        RAISE EXCEPTION 'Book instance with inventory_number=% not found', p_inventory_number;
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.overdue_books_view
+        WHERE reader_full_name = (SELECT r.last_name || ' ' || r.first_name 
+                                  FROM public.reader r 
+                                  WHERE r.ticket_number = p_ticket_number)
+    ) THEN
+        RAISE EXCEPTION 'Reader with ticket_number=% has overdue books', p_ticket_number;
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.book_instance
+        WHERE inventory_number = p_inventory_number
+          AND status <> 'в наличии'
+    ) THEN
+        RAISE EXCEPTION 'Book instance with inventory_number=% is not available', p_inventory_number;
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.booking b
+        WHERE b.book_id = (SELECT book_id FROM public.book_instance WHERE inventory_number = p_inventory_number)
+          AND b.ticket_number <> p_ticket_number
+    ) THEN
+        RAISE EXCEPTION 'Book instance with inventory_number=% is reserved by another reader', p_inventory_number;
+    END IF;
+
+    INSERT INTO public.issuance (ticket_number, inventory_number, expected_return_date)
+    VALUES (p_ticket_number, p_inventory_number, p_expected_return_date);
+
+    UPDATE public.book_instance
+    SET status = 'выдана'
+    WHERE inventory_number = p_inventory_number;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\subsubsection{Пример вызова процедуры с блокировкой}
+
+\begin{minted}{sql}
+DO $$
+BEGIN
+    BEGIN
+        CALL issue_book('R001', 'BI003', current_date + interval '7 day');
+    EXCEPTION WHEN OTHERS THEN
+        -- blocked, do nothing
+    END;
+END $$;
+
+SELECT * FROM issued_books_view;
+\end{minted}
+
+\subsubsection{Результат выполнения}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/issue_book_blocked_demo.png}
+	\caption{Попытка выдачи книги читателю с просроченными книгами. Выдача заблокирована}
+\end{figure}
+
+
+\subsection{Сценарий бронирования книги}
+
+В этом подразделе показан алгоритм бронирования экземпляра книги для читателя на ограниченное время (3 дня).
+
+\subsubsection{Реализация процедуры}
+
+\begin{minted}{sql}
+CREATE OR REPLACE PROCEDURE book_instance(
+    p_ticket_number VARCHAR,
+    p_book_id INT
+)
+AS $$
+DECLARE
+    v_min_state book_state;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.reader WHERE ticket_number = p_ticket_number) THEN
+        RAISE EXCEPTION 'Reader with ticket_number=% not found', p_ticket_number;
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM public.book WHERE id = p_book_id) THEN
+        RAISE EXCEPTION 'Book with id=% not found', p_book_id;
+    END IF;
+
+    v_min_state := 'удовлетворительное';
+
+    INSERT INTO public.booking (ticket_number, book_id, min_condition, booking_datetime)
+    VALUES (p_ticket_number, p_book_id, v_min_state, current_timestamp);
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\subsubsection{Пример вызова процедуры}
+
+\begin{minted}{sql}
+CALL book_instance('R002', 1);
+SELECT * FROM public.booking WHERE ticket_number = 'R002';
+\end{minted}
+
+\subsubsection{Результат выполнения}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/book_instance_demo.png}
+	\caption{Результат бронирования экземпляра книги читателем R002}
+\end{figure}
+
+
+\subsection{Сценарий отмены бронирования книги}
+
+В этом подразделе показан алгоритм отмены ранее забронированного экземпляра книги для читателя.
+
+\subsubsection{Реализация процедуры}
+
+\begin{minted}{sql}
+CREATE OR REPLACE PROCEDURE cancel_booking(
+    p_ticket_number VARCHAR,
+    p_book_id INT
+)
+AS $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.booking
+        WHERE ticket_number = p_ticket_number
+          AND book_id = p_book_id
+    ) THEN
+        RAISE EXCEPTION 'No booking found for ticket_number=% and book_id=%', p_ticket_number, p_book_id;
+    END IF;
+
+    DELETE FROM public.booking
+    WHERE ticket_number = p_ticket_number
+      AND book_id = p_book_id;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\subsubsection{Пример вызова процедуры}
+
+\begin{minted}{sql}
+CALL cancel_booking('R002', 1);
+SELECT * FROM public.booking WHERE ticket_number = 'R002';
+\end{minted}
+
+\subsubsection{Результат выполнения}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/cancel_booking_demo.png}
+	\caption{Результат отмены бронирования экземпляра книги для читателя R002}
+\end{figure}
+
+
+\subsection{Сценарий выдачи забронированного экземпляра книги}
+
+В этом подразделе показан алгоритм выдачи книги с учётом бронирования другими читателями.
+
+\subsubsection{Реализация процедуры}
+
+\begin{minted}{sql}
+CREATE OR REPLACE PROCEDURE issue_book(
+    p_ticket_number VARCHAR,
+    p_inventory_number VARCHAR,
+    p_expected_return_date DATE
+)
+AS $$
+DECLARE
+    v_book_id INT;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.reader WHERE ticket_number = p_ticket_number) THEN
+        RAISE EXCEPTION 'Reader with ticket_number=% not found', p_ticket_number;
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM public.book_instance WHERE inventory_number = p_inventory_number) THEN
+        RAISE EXCEPTION 'Book instance with inventory_number=% not found', p_inventory_number;
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.overdue_books_view
+        WHERE reader_full_name = (SELECT r.last_name || ' ' || r.first_name 
+                                  FROM public.reader r 
+                                  WHERE r.ticket_number = p_ticket_number)
+    ) THEN
+        RAISE EXCEPTION 'Reader with ticket_number=% has overdue books', p_ticket_number;
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.book_instance
+        WHERE inventory_number = p_inventory_number
+          AND status <> 'в наличии'
+    ) THEN
+        RAISE EXCEPTION 'Book instance with inventory_number=% is not available', p_inventory_number;
+    END IF;
+
+    SELECT book_id INTO v_book_id
+    FROM public.book_instance
+    WHERE inventory_number = p_inventory_number;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.booking
+        WHERE book_id = v_book_id
+          AND ticket_number <> p_ticket_number
+    ) THEN
+        RAISE EXCEPTION 'Book instance with inventory_number=% is reserved by another reader', p_inventory_number;
+    END IF;
+
+    INSERT INTO public.issuance (ticket_number, inventory_number, expected_return_date)
+    VALUES (p_ticket_number, p_inventory_number, p_expected_return_date);
+
+    UPDATE public.book_instance
+    SET status = 'выдана'
+    WHERE inventory_number = p_inventory_number;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\subsubsection{Пример вызова процедуры}
+
+\begin{minted}{sql}
+CALL book_instance('R002', 1); -- R002 бронирует BI001
+
+DO $$
+BEGIN
+    BEGIN
+        CALL issue_book('R004', 'BI001', current_date + interval '7 day');
+    EXCEPTION WHEN OTHERS THEN
+        -- выдача заблокирована, ничего не делаем
+    END;
+END $$;
+
+SELECT * FROM issued_books_view;
+\end{minted}
+
+\subsubsection{Результат выполнения}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/issue_book_blocked_by_another_reader_demo.png}
+	\caption{Результат попытки выдачи экземпляра BI001, забронированного другим читателем}
+\end{figure}
+
+
+\subsection{Просмотр местоположений экземпляров книги}
+
+В этом подразделе показан сценарий получения информации обо всех экземплярах конкретной книги с сортировкой по состоянию от лучшего к худшему.
+
+\subsubsection{Реализация функции}
+
+\begin{minted}{sql}
+CREATE OR REPLACE FUNCTION get_book_locations(p_book_id INT)
+    RETURNS TABLE (
+        inventory_number VARCHAR,
+        state book_state,
+        status book_status,
+        room_number INT,
+        shelf_number INT,
+        cell_number INT
+    )
+AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.book WHERE id = p_book_id) THEN
+        RAISE EXCEPTION 'Book with id=% not found', p_book_id;
+    END IF;
+
+    RETURN QUERY
+        SELECT bi.inventory_number, bi.state, bi.status, bi.room_number, bi.shelf_number, bi.cell_number
+        FROM public.book_instance bi
+        WHERE bi.book_id = p_book_id
+        ORDER BY
+            CASE bi.state
+                WHEN 'отличное' THEN 1
+                WHEN 'хорошее' THEN 2
+                WHEN 'удовлетворительное' THEN 3
+                WHEN 'ветхое' THEN 4
+                WHEN 'утеряна' THEN 5
+            END;
+END;
+$$ LANGUAGE plpgsql;
+\end{minted}
+
+\subsubsection{Пример вызова функции}
+
+\begin{minted}{sql}
+SELECT * FROM get_book_locations(1);
+\end{minted}
+
+\subsubsection{Результат выполнения}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/book_locations_demo.png}
+	\caption{Результат выполнения функции получения местоположений экземпляров книги с сортировкой по состоянию}
+\end{figure}
+
+
+\subsection{Просмотр доступных экземпляров книг}
+
+В этом подразделе показано представление, которое возвращает информацию обо всех экземплярах книг, которые не выданы и не забронированы, с указанием количества экземпляров и их состояния.
+
+\subsubsection{Реализация представления}
+
+\begin{minted}{sql}
+CREATE OR REPLACE VIEW available_books_view AS
+SELECT
+    b.id AS book_id,
+    b.title AS book_title,
+    a.last_name || ' ' || a.first_name AS author_full_name,
+    ph.name AS publishing_house_name,
+    bi.state AS book_state,
+    COUNT(bi.inventory_number) AS available_count
+FROM public.book_instance bi
+         JOIN public.book b ON bi.book_id = b.id
+         JOIN public.author a ON b.author_id = a.id
+         JOIN public.publishing_house ph ON b.publishing_house_id = ph.id
+         LEFT JOIN public.booking bk ON bk.book_id = b.id
+WHERE bi.status = 'в наличии'
+  AND (bk.booking_id IS NULL OR bk.ticket_number IS NULL)
+GROUP BY b.id, b.title, a.last_name, a.first_name, ph.name, bi.state
+ORDER BY b.title, bi.state;
+\end{minted}
+
+\subsubsection{Пример использования}
+
+\begin{minted}{sql}
+SELECT * FROM available_books_view;
+\end{minted}
+
+\subsubsection{Результат выполнения}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/available_books_demo.png}
+	\caption{Результат выполнения представления доступных экземпляров книг}
+\end{figure}
+
+\subsection{Просмотр не возвращённых экземпляров более одного года}
+
+В этом подразделе показано представление, которое возвращает информацию обо всех книгах, которые не были возвращены более одного календарного года с момента выдачи.
+
+\subsubsection{Реализация представления}
+
+\begin{minted}{sql}
+CREATE OR REPLACE VIEW unreturned_over_1_year_view AS
+SELECT
+    r.last_name || ' ' || r.first_name AS reader_full_name,
+    a.last_name || ' ' || a.first_name AS author_full_name,
+    b.title AS book_title,
+    bi.state AS book_state,
+    i.issue_datetime AS issue_date,
+    CURRENT_DATE - i.issue_datetime::date AS days_since_issue
+FROM public.issuance i
+         JOIN public.reader r ON i.ticket_number = r.ticket_number
+         JOIN public.book_instance bi ON i.inventory_number = bi.inventory_number
+         JOIN public.book b ON bi.book_id = b.id
+         JOIN public.author a ON b.author_id = a.id
+WHERE i.actual_return_date IS NULL
+  AND i.issue_datetime <= current_date - INTERVAL '1 year';
+\end{minted}
+
+\subsubsection{Пример использования}
+
+\begin{minted}{sql}
+SELECT * FROM unreturned_over_1_year_view;
+\end{minted}
+
+\subsubsection{Результат выполнения}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/unreturned_over_1_year_demo.png}
+	\caption{Результат выполнения представления не возвращённых экземпляров более одного года}
+\end{figure}
+
+
+\subsection{Логирование изменений}
+
+В этом подразделе показано создание таблицы логов и триггеров для автоматического фиксирования изменений данных (INSERT, UPDATE, DELETE) для всех основных сущностей библиотеки.
+
+\subsubsection{Создание таблицы логов}
+
+\begin{minted}{sql}
+CREATE TABLE IF NOT EXISTS public.logs (
+    id SERIAL PRIMARY KEY,
+    log_datetime TIMESTAMP NOT NULL DEFAULT current_timestamp,
+    log_context VARCHAR NOT NULL,
+    log_content TEXT NOT NULL
+);
+\end{minted}
+
+\subsubsection{Создание функции логирования и триггеров}
+
+\begin{minted}{sql}
+CREATE OR REPLACE FUNCTION log_dml_changes()
+    RETURNS TRIGGER
+    LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_action TEXT;
+    v_content TEXT;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        v_action := 'INSERT';
+        v_content := row_to_json(NEW)::text;
+    ELSIF TG_OP = 'UPDATE' THEN
+        v_action := 'UPDATE';
+        v_content := 'OLD: ' || row_to_json(OLD)::text || ' -> NEW: ' || row_to_json(NEW)::text;
+    ELSIF TG_OP = 'DELETE' THEN
+        v_action := 'DELETE';
+        v_content := row_to_json(OLD)::text;
+    ELSE
+        RETURN NULL;
+    END IF;
+
+    INSERT INTO public.logs (log_context, log_content)
+    VALUES (TG_TABLE_NAME || ' ' || v_action, v_content);
+
+    RETURN NULL;
+END;
+$$;
+
+-- Привязка триггеров к таблицам
+CREATE TRIGGER log_author_changes
+    AFTER INSERT OR UPDATE OR DELETE ON public.author
+    FOR EACH ROW EXECUTE FUNCTION log_dml_changes();
+
+CREATE TRIGGER log_publishing_house_changes
+    AFTER INSERT OR UPDATE OR DELETE ON public.publishing_house
+    FOR EACH ROW EXECUTE FUNCTION log_dml_changes();
+
+CREATE TRIGGER log_book_changes
+    AFTER INSERT OR UPDATE OR DELETE ON public.book
+    FOR EACH ROW EXECUTE FUNCTION log_dml_changes();
+
+CREATE TRIGGER log_reader_changes
+    AFTER INSERT OR UPDATE OR DELETE ON public.reader
+    FOR EACH ROW EXECUTE FUNCTION log_dml_changes();
+
+CREATE TRIGGER log_book_instance_changes
+    AFTER INSERT OR UPDATE OR DELETE ON public.book_instance
+    FOR EACH ROW EXECUTE FUNCTION log_dml_changes();
+
+CREATE TRIGGER log_issuance_changes
+    AFTER INSERT OR UPDATE OR DELETE ON public.issuance
+    FOR EACH ROW EXECUTE FUNCTION log_dml_changes();
+
+CREATE TRIGGER log_booking_changes
+    AFTER INSERT OR UPDATE OR DELETE ON public.booking
+    FOR EACH ROW EXECUTE FUNCTION log_dml_changes();
+\end{minted}
+
+\subsubsection{Пример работы}
+
+\begin{minted}{sql}
+UPDATE public.author SET first_name = 'Александр' WHERE id = 2;
+SELECT * FROM public.logs WHERE log_context LIKE 'author%';
+\end{minted}
+
+\begin{figure}[h]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/logs_demo.png}
+	\caption{Результат срабатывания триггера и запись изменений в таблицу логов}
+\end{figure}
+
+
+\section{Заключение}
+
+В работе реализованы все необходимые функции, процедуры и представления для управления библиотечной базой данных \texttt{t01\_library}.
+Показаны сценарии CRUD для всех сущностей, сценарии бронирования и выдачи книг, работа с представлениями и триггерами логирования.
+Демонстрация работы выполнена на тестовых данных, представлены примеры вызовов функций и процедур с результатами в виде скриншотов.
+
+База данных обеспечивает корректное взаимодействие между таблицами и поддерживает контроль доступности и состояния экземпляров книг.
+
+
+\end{document}

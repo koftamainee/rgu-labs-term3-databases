@@ -1,0 +1,14 @@
+# XeLaTeX
+$pdf_mode = 5;
+$interaction = 'nonstopmode';
+$synctex = 1;
+$recorder = 1;
+
+$out_dir = 'target';
+$aux_dir = 'build';
+
+$ENV{'TEXINPUTS'} = 'src//:';
+
+$xelatex = 'xelatex -shell-escape -file-line-error -interaction=nonstopmode -synctex=1 %O %S';
+
+$halt_on_error = 1;
